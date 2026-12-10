@@ -9,6 +9,17 @@ A Foundry VTT v14 module for the *Exalted Third Edition* system (Aliharu's [Foun
 All my work is always free, but a little bit of help is always appreciated!  
 <a href="https://patreon.com/geekioshow"><img src="assets/Patreon-Logo.png" alt="All my work is always free, but a little bit of help is always appreciated" width="240"></a>
 
+# v 0.1.7
+
+**Charm descriptions now match the example layout in the formatting guide.**
+
+- **Charm names in descriptions are links.** When a description mentions another Charm in the compendium (for example "She can use Magpie's Nest Resourcefulness…"), the name becomes a link you can click to open that Charm.
+- **Tag lines:** only the tag name is bold, with the colon after it, for example "**Protean**: In shapes with Tiny Creature…".
+- **Core effect first.** In a long rules paragraph, the first sentence (what the Charm does) gets its own line, with the details on the next line.
+- **Limits get their own chunk.** A closing limit such as "The Lunar can't have more than (Essence) hidden routes…" or "This Charm can't enhance…" is separated by a blank line.
+- **Submodules** under a singular "Submodule" heading are now recognised as Charm upgrades and listed one per line, with every submodule name in bold.
+- Re-import a book with **Overwrite** ticked to update Charms you already have.
+
 # v 0.1.6
 
 **Imported Charms now follow Nexus Flamehart's Exalted Charm Formatting Guide.**

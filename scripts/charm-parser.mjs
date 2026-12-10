@@ -168,7 +168,7 @@ export function parseCharms(layout, { sectionHint = "" } = {}) {
     return roles;
   }
   const flavorFont = mostCommon(starts.map(i => rolesFor(i).flavor));
-  const KEYS_RE = /^(Keys|Submodules|Upgrades)$/i;
+  const KEYS_RE = /^(Keys?|Submodules?|Upgrades?)$/i;
   const BULLET_RE = /^[•●▪]/;
 
   // 2. Walk the document, tracking headings.

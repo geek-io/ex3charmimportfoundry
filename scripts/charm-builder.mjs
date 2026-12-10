@@ -145,8 +145,44 @@ function boldTag(runs) {
   const m = text.match(TAG_RE);
   if (!m) return runs;
   const len = m[0].length;
-  const [head, ...rest] = splitRuns(runs, [len]);
-  return [{ text: head.map(r => r.text).join(""), style: "bold" }, ...rest.flat().map((r, i) => i === 0 ? { ...r, text: " " + r.text } : r)];
+  const [, ...rest] = splitRuns(runs, [len]);
+  return [{ text: m[1], style: "bold" }, { text: ": ", style: "normal" }, ...rest.flat()];
+}
+
+const SENTENCE_RE = /(?<=[a-z0-9)\]][.!?][”"’)]?)\s+(?=[A-Z(“"])/g;
+// Closing limitations ("The Lunar can't have more than…", "This Charm can only be used once per scene") get their own chunk.
+const LIMIT_RE = /^(?:(?:The|This|She|He|They|It|An?)\b[^.]{0,60}?\b(?:can(?:no|')t|cannot|may not|can only|must|is limited to|can(?:not)? have more than)|(?:Once|Only once) (?:per|each)|This Charm (?:can(?:no|')t|cannot|can only|may only|is incompatible|doesn(?:'|’)t)|(?:She|He|They) can(?:no|’|')t (?:use|reuse|activate) this Charm|Th(?:is|e) (?:Charm|effect) (?:ends|lasts|can be reset|resets))/;
+const LIMIT_RE2 = /^[^.]{0,80}\b(?:can(?:’|')t|cannot) have more than\b/;
+
+/**
+ * Lays out one source paragraph as chunks of lines (formatting guide):
+ * - a long paragraph's first sentence (the core effect) stands on its own line;
+ * - further mechanics (withering / decisive, "Alternatively…", repurchases) start new lines;
+ * - closing limitations become their own chunk.
+ * @returns {Array<Array<Array<object>>>} chunks -> lines -> runs
+ */
+function layoutChunk(runs) {
+  const text = runs.map(r => r.text).join("");
+  const sentenceStarts = [0, ...positionsOf(text, SENTENCE_RE).map(i => i + text.slice(i).match(/^\s*/)[0].length)];
+  const cuts = new Set(positionsOf(text, MECHANIC_RE));
+  if (sentenceStarts.length >= 3 && text.length > 220) cuts.add(sentenceStarts[1]);
+  // Trailing limitation sentences: split off into a separate chunk.
+  let limitAt = -1;
+  for (let k = sentenceStarts.length - 1; k >= 1; k--) {
+    const sentence = text.slice(sentenceStarts[k]);
+    if (LIMIT_RE.test(sentence) || LIMIT_RE2.test(sentence)) limitAt = sentenceStarts[k];
+    else break;
+  }
+  const allCuts = [...cuts];
+  if (limitAt > 0) allCuts.push(limitAt);
+  const lines = splitRuns(runs, allCuts);
+  if (limitAt <= 0) return [lines];
+  // Find which line begins at the limitation.
+  let offset = 0;
+  const before = [], after = [];
+  const starts = [...new Set(allCuts.filter(c => c > 0))].sort((a, b) => a - b);
+  lines.forEach((line, i) => ((i > 0 && starts[i - 1] >= limitAt) ? after : before).push(line));
+  return after.length && before.length ? [before, after] : [lines];
 }
 
 /**
@@ -173,12 +209,17 @@ export function descriptionHTML(charm) {
     flushList();
     if (p.heading) {
       const html = `<p><strong>${escapeHTML(runs.map(r => r.text).join(""))}</strong></p>`;
-      const keysHead = /^(keys|submodules|upgrades)$/i.test(runs.map(r => r.text).join("").trim());
+      const keysHead = /^(keys?|submodules?|upgrades?)$/i.test(runs.map(r => r.text).join("").trim());
       chunks.push(Object.assign([html], { keys: keysHead }));
       continue;
     }
     // Keys / Submodules are additional mechanics of the same Charm: single breaks under their header.
-    if (p.key && chunks.at(-1)?.keys) { chunks.at(-1).push(`<p>${runsHTML(runs)}</p>`); continue; }
+    if (p.key && chunks.at(-1)?.keys) {
+      // Key names are set in bold or italics depending on the book; show them all in bold.
+      if (runs[0]?.style === "italic" && runs.length > 1) runs[0].style = "bold";
+      chunks.at(-1).push(`<p>${runsHTML(runs)}</p>`);
+      continue;
+    }
     if (p.italic) { chunks.push([`<p><em>${escapeHTML(runs.map(r => r.text).join(""))}</em></p>`]); continue; }
     // Tags written mid-paragraph start a new chunk.
     const text = runs.map(r => r.text).join("");
@@ -186,8 +227,8 @@ export function descriptionHTML(charm) {
     for (const part of tagParts) {
       const partText = part.map(r => r.text).join("");
       const isTag = TAG_RE.test(partText);
-      const lines = isTag ? [part] : splitRuns(part, positionsOf(partText, MECHANIC_RE));
-      chunks.push(lines.map((line, i) => `<p>${runsHTML(i === 0 && isTag ? boldTag(line) : line)}</p>`));
+      if (isTag) { chunks.push([`<p>${runsHTML(boldTag(part))}</p>`]); continue; }
+      for (const piece of layoutChunk(part)) chunks.push(piece.map(line => `<p>${runsHTML(line)}</p>`));
     }
   }
   flushList();
