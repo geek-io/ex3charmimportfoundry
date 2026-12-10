@@ -112,11 +112,15 @@ export async function importCharms(itemsData, { pack, book, overwrite = true, on
   const updates = toUpdate;
   const updated = updates.length ? await ItemCls.updateDocuments(updates, { pack: pack.collection, diff: false, recursive: false }) : [];
 
-  // Link prerequisites against every Charm of this book in the pack.
+  // Link prerequisites into the Prerequisite Charms box. Charms from this book win; Charms of the same
+  // type imported from other books fill the gaps (e.g. a supplement building on a core-book Charm).
   onProgress("Linking prerequisite Charms…");
   const all = await pack.getDocuments({ type: "charm" });
-  const bookCharms = all.filter(i => i.getFlag(MODULE_ID, "book") === book);
-  const candidates = bookCharms.map(i => ({ id: i.id, name: i.name, pack: pack.collection, charmtype: i.system.charmtype }));
+  const byName = new Map();
+  for (const i of [...all].sort((a, b) => (a.getFlag(MODULE_ID, "book") === book) - (b.getFlag(MODULE_ID, "book") === book))) {
+    byName.set(`${i.system.charmtype}|${i.name.toLowerCase()}`, { id: i.id, name: i.name, pack: pack.collection, charmtype: i.system.charmtype });
+  }
+  const candidates = [...byName.values()];
   const linkUpdates = [];
   for (const doc of [...created, ...updated].filter(Boolean)) {
     const text = doc.system.prerequisites;

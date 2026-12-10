@@ -6,6 +6,7 @@
  * Pure module: callers pass any Foundry-derived lookups in `options`.
  */
 import { buildTriggers } from "./automation.mjs";
+import { pickIcon } from "./icons.mjs";
 
 export const MODULE_ID = "ex3-charm-importer";
 
@@ -94,10 +95,72 @@ function runsHTML(runs) {
   }).join("");
 }
 
-/** Paragraph runs -> HTML, with italic flavor text and bullet lists. */
-export function descriptionHTML(charm) {
+// Tags that always start their own chunk with the tag name in bold (Nexus Flamehart's guide).
+const TAGS = ["Teamwork", "Reset", "Special", "Metropolis", "Totemic", "Protean", "Archetype", "Repurchase",
+  "Mastery", "Terrestrial", "Enlightenment", "Ascendancy", "Dissonance", "Resonance", "Stunt", "Note", "Notes"];
+const TAG_RE = new RegExp(`^\\s*(${TAGS.join("|")})\\s*:`, "i");
+const TAG_INLINE_RE = new RegExp(`(?<=[.!?”"’)]\\s)(?=(?:${TAGS.join("|")})\\s*:)`, "g");
+// Sentences that start a new mechanic get their own line (single break) inside a chunk.
+const MECHANIC_RE = /(?<=[.!?”"’)]\s)(?=(?:A |An |On a |Against a |If (?:she|he|they|the [A-Za-z-]+) (?:makes|uses) a )?(?:withering|decisive|Withering|Decisive)\b|(?:Alternatively|Additionally|Otherwise|In addition|Instead|This Charm can also|She can also|He can also|They can also)\b|(?:With an? (?:Essence|[A-Z][a-z]+(?: Arts)?) \d(?:\+)? repurchase)|(?:At Essence \d\+?)\b)/g;
+
+/** Splits runs at character positions of the joined text, keeping each run's style. */
+function splitRuns(runs, positions) {
+  const pieces = [[]];
+  let offset = 0;
+  const cuts = [...new Set(positions)].filter(p => p > 0).sort((a, b) => a - b);
+  let c = 0;
+  for (const r of runs) {
+    let text = r.text;
+    let start = offset;
+    while (c < cuts.length && cuts[c] < start + text.length) {
+      const at = cuts[c] - start;
+      if (at > 0) pieces[pieces.length - 1].push({ ...r, text: text.slice(0, at) });
+      pieces.push([]);
+      text = text.slice(at);
+      start = cuts[c];
+      c++;
+    }
+    if (text) pieces[pieces.length - 1].push({ ...r, text });
+    offset += r.text.length;
+  }
+  return pieces.map(rs => {
+    if (!rs.length) return rs;
+    rs[0] = { ...rs[0], text: rs[0].text.replace(/^\s+/, "") };
+    rs[rs.length - 1] = { ...rs[rs.length - 1], text: rs[rs.length - 1].text.replace(/\s+$/, "") };
+    return rs.filter(r => r.text);
+  }).filter(rs => rs.length);
+}
+
+function positionsOf(text, re) {
   const out = [];
+  re.lastIndex = 0;
+  let m;
+  while ((m = re.exec(text))) { out.push(m.index); if (m[0] === "") re.lastIndex++; }
+  return out;
+}
+
+/** Makes "Teamwork:" (etc.) bold at the start of a run list. */
+function boldTag(runs) {
+  const text = runs.map(r => r.text).join("");
+  const m = text.match(TAG_RE);
+  if (!m) return runs;
+  const len = m[0].length;
+  const [head, ...rest] = splitRuns(runs, [len]);
+  return [{ text: head.map(r => r.text).join(""), style: "bold" }, ...rest.flat().map((r, i) => i === 0 ? { ...r, text: " " + r.text } : r)];
+}
+
+/**
+ * Paragraph runs -> HTML following Nexus Flamehart's Exalted Charm Formatting Guide:
+ * - the opening flavor text in italics;
+ * - chunks of text separated by a blank line (double break);
+ * - inside a chunk, each additional mechanic (withering / decisive effects, repurchases,
+ *   "Alternatively…") on its own line (single break);
+ * - tags such as Teamwork, Reset, Metropolis, Totemic or Protean on their own line, name in bold.
+ */
+export function descriptionHTML(charm) {
+  const chunks = [];
   let list = null;
+  const flushList = () => { if (list) { chunks.push([`<ul>${list.join("")}</ul>`]); list = null; } };
   for (const p of charm.paragraphs ?? []) {
     const runs = p.runs.map(r => ({ ...r }));
     const isBullet = /^\s*[•●▪]/.test(runs[0]?.text ?? "");
@@ -107,13 +170,40 @@ export function descriptionHTML(charm) {
       list.push(`<li>${runsHTML(runs)}</li>`);
       continue;
     }
-    if (list) { out.push(`<ul>${list.join("")}</ul>`); list = null; }
-    if (p.heading) { out.push(`<p><strong>${escapeHTML(runs.map(r => r.text).join(""))}</strong></p>`); continue; }
-    if (p.italic) out.push(`<p><em>${escapeHTML(runs.map(r => r.text).join(""))}</em></p>`);
-    else out.push(`<p>${runsHTML(runs)}</p>`);
+    flushList();
+    if (p.heading) {
+      const html = `<p><strong>${escapeHTML(runs.map(r => r.text).join(""))}</strong></p>`;
+      const keysHead = /^(keys|submodules|upgrades)$/i.test(runs.map(r => r.text).join("").trim());
+      chunks.push(Object.assign([html], { keys: keysHead }));
+      continue;
+    }
+    // Keys / Submodules are additional mechanics of the same Charm: single breaks under their header.
+    if (p.key && chunks.at(-1)?.keys) { chunks.at(-1).push(`<p>${runsHTML(runs)}</p>`); continue; }
+    if (p.italic) { chunks.push([`<p><em>${escapeHTML(runs.map(r => r.text).join(""))}</em></p>`]); continue; }
+    // Tags written mid-paragraph start a new chunk.
+    const text = runs.map(r => r.text).join("");
+    const tagParts = splitRuns(runs, positionsOf(text, TAG_INLINE_RE));
+    for (const part of tagParts) {
+      const partText = part.map(r => r.text).join("");
+      const isTag = TAG_RE.test(partText);
+      const lines = isTag ? [part] : splitRuns(part, positionsOf(partText, MECHANIC_RE));
+      chunks.push(lines.map((line, i) => `<p>${runsHTML(i === 0 && isTag ? boldTag(line) : line)}</p>`));
+    }
   }
-  if (list) out.push(`<ul>${list.join("")}</ul>`);
-  return out.join("\n");
+  flushList();
+  return chunks.map(c => c.join("\n")).join("\n<p></p>\n");
+}
+
+/** A 1–2 sentence summary for the "Other" tab: the first rules sentences, not the flavor text. */
+export function charmSummary(charm) {
+  const para = (charm.paragraphs ?? []).find(p => !p.italic && !p.heading);
+  if (!para) return "";
+  const text = para.runs.map(r => r.text).join("").replace(/\s+/g, " ").trim();
+  const sentences = text.match(/[^.!?]+[.!?]+["”’)]*/g) ?? [text];
+  let summary = sentences[0].trim();
+  if (summary.length < 90 && sentences[1]) summary += " " + sentences[1].trim();
+  if (summary.length > 320) summary = summary.slice(0, 317).replace(/\s+\S*$/, "") + "…";
+  return summary;
 }
 
 /**
@@ -177,10 +267,14 @@ export function buildCharmData(charm, { book = "", charmType = "auto", automate 
   // Martial Arts > Snake Style).
   let group = "";
   if (mins.abilityName && titleCase(category) !== mins.abilityName) group = mins.abilityName;
-  const listingname = mins.ability && !charmtypeIsMA ? "" : category;
+  // Listing name: the Martial Arts style ("Rat Style") or "<Artifact> Evocations" (formatting guide);
+  // Essence-based Charms keep their book category so they group on the sheet.
+  let listingname = mins.ability && !charmtypeIsMA ? "" : category;
+  if (type === "evocation") listingname = /evocations$/i.test(category) ? category : `${category} Evocations`;
 
   const system = {
     description: descriptionHTML(charm),
+    summary: charmSummary(charm),
     pagenum: charm.pageLabel ? String(charm.pageLabel) : "",
     charmtype: type,
     ability,
@@ -225,7 +319,7 @@ export function buildCharmData(charm, { book = "", charmType = "auto", automate 
   return {
     name: charm.name,
     type: "charm",
-    img: "icons/svg/explosion.svg",
+    img: pickIcon({ name: charm.name, category, ability, charmtype: type }),
     system,
     flags: {
       [MODULE_ID]: {

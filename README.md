@@ -9,6 +9,18 @@ A Foundry VTT v14 module for the *Exalted Third Edition* system (Aliharu's [Foun
 All my work is always free, but a little bit of help is always appreciated!  
 <a href="https://patreon.com/geekioshow"><img src="assets/Patreon-Logo.png" alt="All my work is always free, but a little bit of help is always appreciated" width="240"></a>
 
+# v 0.1.6
+
+**Imported Charms now follow Nexus Flamehart's Exalted Charm Formatting Guide.**
+
+- **Readable descriptions.** The opening flavor text is in italics. Chunks of text are separated by a blank line, and extra mechanics inside a chunk (withering and decisive effects, repurchases, "Alternatively…") start on their own line.
+- **Tags on their own line, in bold.** Teamwork, Reset, Special, Metropolis, Totemic, Protean, Archetype, Mastery, Terrestrial and similar tags always start a new line with the tag name in bold. Keys and Submodules are listed one per line under their header.
+- **A picture for every Charm.** Each Charm gets a matching Foundry core icon, picked from its name, category and Ability (shields for defense, blades for attacks, eyes for perception and so on), instead of the default icon.
+- **Summary filled in.** The "Summary" box in the Other tab gets a one or two sentence summary from the start of the Charm's rules text.
+- **Listing names.** Martial Arts Charms are listed under their style (for example "Live Wire Style") and Evocations under the artifact (for example "Voltspindle Evocations").
+- **More Prerequisite Charms linked.** Prerequisites now also link to Charms of the same type imported from other books in the compendium, so a supplement can link back to a core book. Anything that can't be linked stays in the text box.
+- Dice roll triggers are unchanged. Re-import a book with **Overwrite** ticked to update Charms you already have.
+
 # v 0.1.5
 
 **First GitHub release: install the module straight from Foundry.**
