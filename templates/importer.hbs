@@ -1,0 +1,66 @@
+<div class="ex3ci-body">
+  <section class="ex3ci-step">
+    <h3><span class="ex3ci-num">1</span> {{localize "EX3CI.StepPdf"}}</h3>
+    <label class="ex3ci-drop">
+      <i class="fa-solid fa-file-pdf"></i>
+      <span>{{#if fileName}}{{fileName}}{{else}}{{localize "EX3CI.ChoosePdf"}}{{/if}}</span>
+      <input type="file" name="pdfFile" accept="application/pdf,.pdf" {{#if busy}}disabled{{/if}}>
+    </label>
+    <div class="ex3ci-grid">
+      <label>{{localize "EX3CI.Book"}}
+        <input type="text" name="book" value="{{book}}" placeholder="{{localize 'EX3CI.BookHint'}}">
+      </label>
+      <label>{{localize "EX3CI.Pages"}}
+        <input type="text" name="pages" value="{{pages}}" placeholder="{{localize 'EX3CI.PagesHint'}}">
+      </label>
+      <label>{{localize "EX3CI.CharmType"}}
+        <select name="charmType">{{selectOptions charmTypes selected=charmType}}</select>
+      </label>
+      <label>{{localize "EX3CI.Compendium"}}
+        <select name="packId">{{selectOptions packs selected=packId}}</select>
+      </label>
+    </div>
+    <div class="ex3ci-checks">
+      <label><input type="checkbox" name="automate" {{checked automate}}> {{localize "EX3CI.Automate"}}</label>
+      <label><input type="checkbox" name="overwrite" {{checked overwrite}}> {{localize "EX3CI.Overwrite"}}</label>
+    </div>
+    <button type="button" data-action="scan" {{#if busy}}disabled{{/if}}><i class="fa-solid fa-magnifying-glass"></i> {{localize "EX3CI.Scan"}}</button>
+  </section>
+
+  <p class="ex3ci-status">{{status}}</p>
+  {{#each warnings}}<p class="ex3ci-warning"><i class="fa-solid fa-triangle-exclamation"></i> {{this}}</p>{{/each}}
+
+  {{#if hasCharms}}
+  <section class="ex3ci-step ex3ci-results">
+    <h3><span class="ex3ci-num">2</span> {{localize "EX3CI.StepReview"}}</h3>
+    <table>
+      <thead><tr>
+        <th><a data-action="toggleAll" data-tooltip="{{localize 'EX3CI.ToggleAll'}}"><i class="fa-solid fa-check-double"></i></a></th>
+        <th>{{localize "EX3CI.Name"}}</th><th>{{localize "EX3CI.Category"}}</th><th>{{localize "EX3CI.Cost"}}</th>
+        <th>{{localize "EX3CI.Mins"}}</th><th>{{localize "EX3CI.Type"}}</th><th>p.</th><th data-tooltip="{{localize 'EX3CI.TriggersHint'}}"><i class="fa-solid fa-dice-d10"></i></th>
+      </tr></thead>
+      <tbody>
+      {{#each rows}}
+        <tr class="{{#unless selected}}ex3ci-off{{/unless}}">
+          <td><input type="checkbox" data-row="{{index}}" {{checked selected}}></td>
+          <td><a data-action="expand" data-index="{{index}}">{{name}}</a></td>
+          <td>{{category}}<br><small>{{type}}</small></td>
+          <td>{{cost}}</td><td>{{mins}}</td><td>{{charmType}}<br><small>{{duration}}</small></td><td>{{page}}</td>
+          <td>{{#if triggerCount}}<span class="ex3ci-badge" data-tooltip="{{#each triggers}}{{this}}<br>{{/each}}">{{triggerCount}}</span>{{/if}}</td>
+        </tr>
+        {{#if expanded}}
+        <tr class="ex3ci-detail"><td></td><td colspan="7">
+          {{{description}}}
+          {{#if triggerCount}}<h4>{{localize "EX3CI.Triggers"}}</h4><ul>{{#each triggers}}<li><code>{{this}}</code></li>{{/each}}</ul>{{/if}}
+        </td></tr>
+        {{/if}}
+      {{/each}}
+      </tbody>
+    </table>
+  </section>
+  <footer class="ex3ci-footer">
+    <span>{{localize "EX3CI.Selected" count=selectedCount automated=automatedCount}}</span>
+    <button type="button" data-action="import" {{#if busy}}disabled{{/if}}><i class="fa-solid fa-book-medical"></i> {{localize "EX3CI.Import"}}</button>
+  </footer>
+  {{/if}}
+</div>

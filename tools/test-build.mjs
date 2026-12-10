@@ -1,0 +1,14 @@
+import fs from "fs";
+import { buildLines } from "../scripts/layout.mjs";
+import { parseCharms } from "../scripts/charm-parser.mjs";
+import { buildCharmData, parseCost, parseMins } from "../scripts/charm-builder.mjs";
+const pages = JSON.parse(fs.readFileSync(process.argv[2])).map(p => ({ page: p.page, width: p.width, height: p.height, items: p.items.map(i => ({ str: i.s, x: i.x, y: i.y, w: i.w, h: i.h, font: i.f })) }));
+const { charms } = parseCharms(buildLines(pages));
+const labels = { foxbinder: "Foxbinder", godAdmiral: "God-Admiral", venoms: "Thousand Venoms Mistress", solar: "Solar", other: "Other" };
+const data = charms.map(c => buildCharmData(c, { book: "Miracles of the Divine Flame", typeLabels: labels }));
+const pick = n => data.find(d => d.name === n);
+console.log(JSON.stringify(pick("Fox-Fur Mantle Defense"), null, 1).slice(0, 3000));
+console.log(pick("Shroud of the Evening Moon").system.cost, pick("Shroud of the Evening Moon").system.activatable);
+for (const c of ["4m (+2i)", "—(+5m, 5i, 1wp)", "1wp (+1 Limit)", "10m, 1wp, 1 Limit", "10m, 1wp, 3a", "5m, 1wp, 1lhl", "—"]) console.log(c, JSON.stringify(Object.fromEntries(Object.entries(parseCost(c)).filter(([k, v]) => v && v !== "bashing"))));
+for (const m of ["Archery 3, Essence 1", "Martial Arts 4, Essence 2", "Dexterity 3, Essence 1", "Essence 2"]) console.log(m, JSON.stringify(parseMins(m)));
+console.log(new Set(data.map(d => d.system.charmtype)));

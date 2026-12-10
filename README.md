@@ -1,2 +1,77 @@
-# ex3charmimportfoundry
-Compendium for Charm Imports for Exalted 3rd Edition
+# Exalted 3e Charm Importer for Foundry VTT
+
+A Foundry VTT v14 module for the *Exalted Third Edition* system (Aliharu's [Foundry-Ex3](https://github.com/Aliharu/Foundry-Ex3)). It reads a book PDF, finds every Charm in it and imports them into an Item compendium, organised **Book → Category → Charms in alphabetical order**, with their full descriptions and dice roll triggers for the Charms the system can automate.
+
+- Module by: Geek IO Dev Team
+
+[Official Geek IO Discord Link](https://www.geek-io.net/discord)  
+
+All my work is always free, but a little bit of help is always appreciated!  
+<a href="https://patreon.com/geekioshow"><img src="assets/Patreon-Logo.png" alt="All my work is always free, but a little bit of help is always appreciated" width="240"></a>
+
+# v 0.1.5
+
+**First GitHub release: install the module straight from Foundry.**
+
+- **Install with a manifest link.** In Foundry's **Install Module** window, paste `https://github.com/geek-io/ex3charmimportfoundry/releases/latest/download/module.json`. Foundry will also see future versions as updates.
+- Each release attaches the module zip, `module.json` and a `SHA256SUMS.txt` checksum file.
+- The module's Foundry page now links to the GitHub repository, issue tracker and this changelog.
+- No changes to importing: this is the same importer as v0.1.4.
+
+# v 0.1.4
+
+**Full-size books (such as Alchemicals: Forged by the Machine God) import without errors.**
+
+- **Fixed: "validation errors: name may not be undefined".** Big books embed a fresh set of fonts in every chapter, and the importer was losing the Charm names after the first chapter, so those Charms had no name and Foundry refused them. Fonts are now worked out Charm by Charm, and a Charm whose name can't be read is still imported, named after its PDF page, with a warning.
+- **Martial Arts and Evocations are sorted properly.** Style and artifact headings are recognised in every chapter, so Martial Arts Charms go under **Martial Arts > the style** and Evocations under **Evocation > the artifact**, with their own Charm types.
+- **Ability folders.** Charms with an Ability or Attribute minimum get it as a folder level, for example **Alchemical > Appearance > Influence** or **Martial Arts > Live Wire Style**. Alchemical "Sorcery" Charms stay Alchemical.
+- **Submodules** whose names are set in italics, or that lack the colon after the name, are recognised as Charm upgrades. Stat-block labels in summoned creatures are no longer mistaken for upgrades.
+- **No missing or doubled text:** lines the PDF prints twice appear once, and paragraph lines in a different font variant are kept. Prerequisite lists that wrap across a line or page stay together.
+- A trigger now adds at most one "double Ns" bonus; later faces in the same paragraph (such as "at Essence 3, she doubles 8s") are left in the description.
+- Tested on Alchemicals: Forged by the Machine God (409 pages): 405 Charms, 141 with dice roll triggers. The Foxbinder and Infernals results are unchanged or better.
+
+# v 0.1.3
+
+**Word-style manuscripts (such as the Infernals draft) import cleanly.**
+
+- **No more "incomplete stat block" warnings.** Cost, Mins and Type lines set in a different font from the other stat lines are now read, so every Charm gets its cost, Ability, Essence and Type. Prerequisite lists that wrap onto a second line are kept whole.
+- **Keys become Charm upgrades.** A Charm's **Keys** (or Submodules) are added to its Upgrades tab, and dice roll triggers that come from a Key only apply while that upgrade is switched on. The Keys stay in the description with their names in bold.
+- **Exalt type from the whole book.** When the headings don't name the Exalt type, the importer picks the one the book names most often, so Infernal Charms are typed as Infernal.
+- **Cleaner descriptions:** each bullet point and each bold-led paragraph starts on its own line, and the page number falls back to the PDF page when the book prints none.
+- Tested on the Infernals draft manuscript: 89 Charms found with full stat blocks, 37 with dice roll triggers. The Foxbinder results are unchanged.
+
+# v 0.1.2
+
+**Fix: PDFs can be scanned.** Scanning no longer stops with "Could not read the PDF: pdf.destroy is not a function" (the bundled pdf.js 6 closes documents differently).
+
+# v 0.1.1
+
+**Fixes from first testing.**
+
+- **The importer window opens.** Clicking the button no longer fails with "Cannot set property state of ApplicationV2".
+- **The button is now in the system's own importer.** Open the Exalted Template Importer from the Items sidebar and click **Import Charms (PDF)** at the top. The separate sidebar buttons are gone.
+- **The compendium is created when the module is activated.** The **Ex3 Imported Charms** world compendium appears as soon as a GM loads the world with the module on, ready for imports.
+
+# v 0.1.0
+
+**First release: PDF Charm import with descriptions and dice roll triggers.**
+
+- **Import Charms (PDF)** button (GM only). The PDF is read locally with a bundled copy of pdf.js; nothing is uploaded anywhere.
+- **Finds every Charm** by its stat block (Cost / Mins / Type / Keywords / Duration / Prerequisite Charms), reading two-column pages in the right order and skipping sidebars, stat blocks, running headers and page numbers. Charms split across columns or pages are joined back together.
+- **Compendium layout:** Book → Category → Charms, sorted alphabetically. The category is the book's section heading (Defensive, Familiar, Illusion…) or the Charm's Ability (Archery, Melee…). When one import holds more than one Exalt type, an Exalt-type folder sits between the book and the categories.
+- **Every field filled in:** name, Charm type (Foxbinder, Solar, Dragon-Blooded… detected from the headings, or chosen by hand), Ability and rating, Essence, Type, Duration, Keywords, cost (motes, Willpower, Initiative, anima, Limit, health, XP; surcharges stay in the cost text), page number, and the same commit/activatable/scene-end handling as the system's own Charm importer.
+- **Full descriptions:** flavor text in italics, bold rule labels (Teamwork:, Reset:, withering/decisive) and bullet lists kept. Hyphenation across lines is undone and ligatures the PDF lost ("e ect", "su er") are repaired.
+- **Prerequisites linked:** Prerequisite Charms from the same book are linked as real Charm prerequisites (including names with commas such as *Honest Face, Wicked Grin* and repeats such as *(x2)*). Anything else stays as prerequisite text.
+- **Dice roll triggers** (Automations tab) for Charms whose text maps onto the system's trigger bonuses: double 9s/10s (also on damage), reroll faces until they fail to appear, bonus dice and non-Charm dice, bonus successes, ignore penalties, Overwhelming, damage dice, onslaught, soak, Hardness, Defense, Resolve and Guile for defensive Charms, dice penalties on the opponent's roll, and rerolling the attacker's 1s/2s. Values use the system formula syntax, e.g. `essence | 3` for (higher of Essence or 3) and `dexterity cap wits` for (lower of Dexterity or Wits).
+- Triggers carry the matching requirements: withering/decisive attack type, opposing-Charm vs benefit, the Abilities named in the text, and a Yes/No prompt when the bonus only applies sometimes (Teamwork, "If…", optional choices, repurchases).
+- Tested on *Miracles of the Divine Flame* (The Foxbinder of Shifune): all 47 Charms found, 17 of them with dice roll triggers.
+- **Re-importing** the same book updates its Charms in place (or skips them if you untick **Overwrite**).
+
+# How to use
+
+1. Install the module from **Install Module** with the manifest URL `https://github.com/geek-io/ex3charmimportfoundry/releases/latest/download/module.json`, then enable it in a world using the Exalted Third Edition system.
+2. As GM, open the system's **Template Importer** from the Items sidebar and click **Import Charms (PDF)** at the top.
+3. Choose the PDF. Optionally limit the PDF pages (for example `38-53`), set the book name (it becomes the top compendium folder) and the Charm type (auto-detected from the book's headings).
+4. Click **Scan PDF**, review the Charms found (click a name to see its description and triggers, untick any you don't want) and click **Import to Compendium**.
+
+The Charms appear in the **Ex3 Imported Charms** world compendium (or a world Item compendium you pick) and in the system's Compendium Browser / Item Search.
