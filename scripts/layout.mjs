@@ -158,6 +158,12 @@ export function buildLines(pages, { columns = "auto", topMargin = 0.055, bottomM
   }
   const bodyFont = Object.entries(fontChars).sort((a, b) => b[1] - a[1])[0]?.[0];
   const bodySize = Number(Object.entries(sizeChars).sort((a, b) => b[1] - a[1])[0]?.[0] ?? 10);
-  const lineGap = median(lines.filter(l => l.font === bodyFont && l.gap && l.gap > 0 && l.gap < bodySize * 2).map(l => l.gap)) || bodySize * 1.2;
+  // Body leading: the most common gap between body-font lines. (A plain median is pulled up by
+  // paragraph gaps and stat lines in books that set the stat values in the body font.)
+  const gaps = lines.filter(l => l.font === bodyFont && l.gap && l.gap > 0 && l.gap < bodySize * 2).map(l => l.gap);
+  const buckets = {};
+  for (const g of gaps) { const b = Math.round(g * 2) / 2; buckets[b] = (buckets[b] ?? 0) + 1; }
+  const mode = Number(Object.entries(buckets).sort((a, b) => b[1] - a[1])[0]?.[0]);
+  const lineGap = median(gaps.filter(g => Math.abs(g - mode) <= 0.5)) || median(gaps) || bodySize * 1.2;
   return { lines, pageLabels, stats: { bodyFont, bodySize, lineGap, fontChars } };
 }

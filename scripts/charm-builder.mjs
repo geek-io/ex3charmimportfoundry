@@ -199,7 +199,8 @@ export function descriptionHTML(charm) {
   const chunks = [];
   let list = null;
   const flushList = () => { if (list) { chunks.push([`<ul>${list.join("")}</ul>`]); list = null; } };
-  for (const p of charm.paragraphs ?? []) {
+  const paras = charm.paragraphs ?? [];
+  for (const [index, p] of paras.entries()) {
     const runs = p.runs.map(r => ({ ...r }));
     const isBullet = /^\s*[•●▪]/.test(runs[0]?.text ?? "");
     if (isBullet) {
@@ -218,12 +219,14 @@ export function descriptionHTML(charm) {
     }
     if (p.heading) {
       const html = `<p><strong>${escapeHTML(runs.map(r => r.text).join(""))}</strong></p>`;
-      const keysHead = /^(keys?|submodules?|upgrades?)$/i.test(runs.map(r => r.text).join("").trim());
+      // The upgrade list's header: "Keys", "Sutures", "Submodules"… (whatever the book calls them).
+      const keysHead = !!paras[index + 1]?.key || /^(keys?|sutures?|submodules?|upgrades?)$/i.test(runs.map(r => r.text).join("").trim());
       chunks.push(Object.assign([html], { keys: keysHead }));
       continue;
     }
     // Keys / Submodules are additional mechanics of the same Charm: single breaks under their header.
-    if (p.key && chunks.at(-1)?.keys) {
+    if (p.key) {
+      if (!chunks.at(-1)?.keys) chunks.push(Object.assign([], { keys: true }));
       // Key names are set in bold or italics depending on the book; show them all in bold.
       if (runs[0]?.style === "italic" && runs.length > 1) runs[0].style = "bold";
       chunks.at(-1).push(`<p>${runsHTML(runs)}</p>`);

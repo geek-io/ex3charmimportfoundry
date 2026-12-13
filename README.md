@@ -9,6 +9,18 @@ A Foundry VTT v14 module for the *Exalted Third Edition* system (Aliharu's [Foun
 All my work is always free, but a little bit of help is always appreciated!  
 <a href="https://patreon.com/geekioshow"><img src="assets/Patreon-Logo.png" alt="All my work is always free, but a little bit of help is always appreciated" width="240"></a>
 
+# v 0.1.10
+
+**Charm upgrades are read whatever the book calls them, and the Liminals manuscript imports cleanly.**
+
+- **Sutures are imported as upgrades.** Liminal Charms list their repurchases under "Sutures" the way Infernals use "Keys" and Alchemicals use "Submodules". Each Suture now becomes an upgrade on the Charm, shown one per line under a bold **Sutures** header with its name in bold.
+- **Other names work too.** Any one-word header followed by entries like "Name (Appearance 4, Essence 2): …" is treated as an upgrade list, so a new Exalt type's name for them doesn't need its own update.
+- **Triggers follow the upgrade.** Dice bonuses written inside a Suture only apply while that upgrade is switched on, the same as Keys.
+- **Liminal Charm text is no longer lost.** In this manuscript the stat block, flavor text and rules share one font, which made the importer swallow the description into the prerequisites. Descriptions, paragraph breaks and bullet lists now come through.
+- **Flavor text without italics.** When a book doesn't set the flavor text in its own font, the short opening line is still recognised and shown in italics.
+- **Sub-headings become folders.** Liminal Charms are filed as Book > Manipulation > Influence / Guile / Subterfuge and Book > Perception > Senses / Scrutiny / Mysticism.
+- Books that already imported correctly are unchanged.
+
 # v 0.1.9
 
 **More Charms get dice roll triggers.**

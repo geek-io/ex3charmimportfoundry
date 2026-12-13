@@ -117,12 +117,17 @@ export function parseCharms(layout, { sectionHint = "" } = {}) {
   }
   const nameFont = mostCommon(starts.map(i => lines[nameStart.get(i)]?.font));
   const labelFont = mostCommon(starts.map(labelFontOf));
+  // Sub-headings set in the Charm-name font, a size up from the names ("Influence", "Guile"), count as
+  // headings even when they are barely larger than body text.
+  const nameSize = mostCommon(starts.map(i => Math.round((lines[nameStart.get(i)]?.size ?? 0) * 2) / 2)) || null;
+  const bigEnough = l => l.size >= bodySize * 1.15
+    || (nameSize && l.font === nameFont && l.size >= nameSize + 1.5 && l.text.length <= 60);
 
   // Heading fonts: the line directly above a Charm name, when set larger than body text.
   const headingSamples = [];
   for (const i of starts) {
     const h = lines[nameStart.get(i) - 1];
-    if (h && h.size >= bodySize * 1.15) headingSamples.push(h);
+    if (h && bigEnough(h)) headingSamples.push(h);
   }
   const headingFonts = new Set(headingSamples.map(h => h.font));
   const categorySize = mostCommon(headingSamples.map(h => Math.round(h.size * 2) / 2)) ?? null;
@@ -131,7 +136,7 @@ export function parseCharms(layout, { sectionHint = "" } = {}) {
   const isAllCaps = t => /[A-Z]/.test(t) && t === t.toUpperCase();
   // Stat-value fonts (wrapped prerequisite lines) are never headings unless they also head sections.
   const valueFonts = new Set(starts.map(valueFontOf).filter(f => f && !headingFonts.has(f)));
-  const isHeading = l => l.size >= bodySize * 1.15 && /[A-Za-z]/.test(l.text) && !LABEL_RE.test(l.text) && !valueFonts.has(l.font)
+  const isHeading = l => bigEnough(l) && /[A-Za-z]/.test(l.text) && !LABEL_RE.test(l.text) && !valueFonts.has(l.font)
     && (headingFonts.has(l.font) || (!isAllCaps(l.text) && l.text.length <= 80));
 
   /**
@@ -157,6 +162,9 @@ export function parseCharms(layout, { sectionHint = "" } = {}) {
     }
     return { counts, flavor };
   });
+  // Some books don't set the flavor text in its own font; then no font may be read as "flavor".
+  const flavorShare = blockStats.filter(b => b.flavor && b.flavor !== bodyFont).length / Math.max(1, blockStats.length);
+  const hasFlavorFont = flavorShare >= 0.5;
   const rolesCache = new Map();
   function rolesFor(i) {
     if (rolesCache.has(i)) return rolesCache.get(i);
@@ -168,7 +176,7 @@ export function parseCharms(layout, { sectionHint = "" } = {}) {
       if (blockStats[w].flavor) flavors.push(blockStats[w].flavor);
     }
     const body = Object.entries(counts).sort((x, y) => y[1] - x[1])[0]?.[0] ?? bodyFont;
-    let flavor = mostCommon(flavors.filter(f => f !== body)) ?? null;
+    let flavor = hasFlavorFont ? mostCommon(flavors.filter(f => f !== body)) ?? null : null;
     const label = labelFontOf(i);
     const value = valueFontOf(i);
     const name = lines[nameStart.get(i)]?.font;
@@ -178,7 +186,10 @@ export function parseCharms(layout, { sectionHint = "" } = {}) {
     return roles;
   }
   const flavorFont = mostCommon(starts.map(i => rolesFor(i).flavor));
-  const KEYS_RE = /^(Keys?|Submodules?|Upgrades?)$/i;
+  // Upgrades bought for a Charm are listed under a one-word header that differs per Exalt type:
+  // Keys (Infernals), Sutures (Liminals), Submodules (Alchemicals)…
+  const KEYS_RE = /^(Keys?|Sutures?|Submodules?|Upgrades?|Modules?|Repurchases?|Enhancements?|Facets?|Refinements?|Evolutions?|Augmentations?)$/i;
+  const KEY_LEAD_RE = /^([A-Z][^():;]{1,80}?)\s*(?:\([^)]*\)\s*)*(?:[:;]|(?<=\)\s*)(?=[A-Z]))/;
   const BULLET_RE = /^[•●▪]/;
   // "Health Levels:", "Attack (Bite):" at the start of a stat-block line.
   const BOX_LABEL_RE = /^[A-Z][A-Za-z /()'’-]{1,40}:\s*$/;
@@ -221,6 +232,7 @@ export function parseCharms(layout, { sectionHint = "" } = {}) {
     const isText = l => textFonts.has(l.font) && !isHeading(l);
     // Inline runs in any other font (key names, "Teamwork:", book titles) are emphasised.
     const styleOf = font => font === roles.flavor ? "italic" : font === roles.body ? "normal" : "bold";
+    const headerIndented = lines[i].x - lines[first].x > 5;
     let name = lines.slice(first, i).map(l => l.text).join(" ").replace(/\s+/g, " ").trim();
     if (!name) {
       name = `Unnamed ${isSpell ? "Spell" : "Charm"} (PDF page ${lines[i].page})`;
@@ -245,6 +257,11 @@ export function parseCharms(layout, { sectionHint = "" } = {}) {
         continue;
       }
       // Non-label line: a wrapped header value or the start of the description.
+      // Books that indent the stat block: a wrapped value keeps the indent, the description doesn't.
+      if (headerIndented) {
+        if (Math.abs(l.x - lines[i].x) > 3) break;
+        if (seenDuration && l.gap !== null && l.gap < lineGap * 1.15) { header = joinText(header, l.text); continue; }
+      }
       const prevText = header.trim();
       const openParen = (prevText.match(/\(/g) ?? []).length > (prevText.match(/\)/g) ?? []).length;
       const closeValue = l.font === valueFont && l.font !== roles.flavor
@@ -307,7 +324,14 @@ export function parseCharms(layout, { sectionHint = "" } = {}) {
         continue;
       }
       // "Keys" / "Submodules": the Charm's upgrades follow, one per paragraph.
-      if (KEYS_RE.test(l.text.trim())) {
+      // An unknown one-word header also counts when an upgrade entry follows it: a line led by an
+      // emphasised, multi-word name and then "(…)" or ":".
+      const soloWord = /^[A-Z][a-z]{3,14}s$/.test(l.text.trim()) && l.runs.length === 1;
+      const nextLine = lines[k + 1];
+      const nextIsEntry = soloWord && nextLine && !nameStarts.has(k + 1) && nextLine.runs.length > 1
+        && nextLine.runs[0].font !== roles.body && nextLine.runs[0].text.trim().split(/\s+/).length >= 2
+        && KEY_LEAD_RE.test(nextLine.text) && nextLine.text.match(KEY_LEAD_RE)[1].trim() === nextLine.runs[0].text.trim().replace(/:$/, "").trim();
+      if (KEYS_RE.test(l.text.trim()) || nextIsEntry) {
         inKeys = true;
         paragraphs.push({ runs: [{ text: l.text.trim(), style: "bold" }], italic: false, heading: true });
         para = null;
@@ -331,7 +355,7 @@ export function parseCharms(layout, { sectionHint = "" } = {}) {
       // The emphasised lead must be the whole name, and names have at least two words, so stat-block
       // labels such as "Attack (Bite):" or "Soak/Hardness:" are not taken for Keys.
       let keyHeader = inKeys && firstStyle !== "normal" && l.runs.length > 1
-        ? l.text.match(/^([A-Z][^():]{1,80}?)\s*(?:\([^)]*\)\s*)*(?::|(?<=\)\s*)(?=[A-Z]))/) : null;
+        ? l.text.match(KEY_LEAD_RE) : null;
       if (keyHeader) {
         const lead = l.runs[0].text.trim().replace(/:$/, "").trim();
         if (lead !== keyHeader[1].trim() || keyHeader[1].trim().split(/\s+/).length < 2) keyHeader = null;
@@ -380,6 +404,16 @@ export function parseCharms(layout, { sectionHint = "" } = {}) {
       p.text = p.runs.map(r => r.text).join("");
     }
     const finalParas = paragraphs.filter(p => p.text.trim());
+    // Books whose flavor text isn't set in its own font: the opening paragraph is the flavor text when
+    // it's short, reads as prose (no numbers, brackets or game terms) and rules text follows it.
+    if (!flavorFont && finalParas.length > 1) {
+      const p0 = finalParas[0];
+      const plain = p0.runs.length === 1 && p0.runs[0].style === "normal" && !p0.heading && !p0.key && !p0.box;
+      if (plain && p0.text.length <= 320 && !/[\d()\[\]+•]|\bCharm\b|\brolls?\b|\bdice\b|\bmotes?\b/.test(p0.text) && !finalParas[1].italic) {
+        p0.italic = true;
+        p0.runs[0].style = "italic";
+      }
+    }
 
     if ((!fields.type && !isSpell) || !fields.duration) warnings.push(`${name || "(unnamed)"}: incomplete stat block.`);
     charms.push({
