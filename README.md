@@ -9,6 +9,19 @@ A Foundry VTT v14 module for the *Exalted Third Edition* system (Aliharu's [Foun
 All my work is always free, but a little bit of help is always appreciated!  
 <a href="https://patreon.com/geekioshow"><img src="assets/Patreon-Logo.png" alt="All my work is always free, but a little bit of help is always appreciated" width="240"></a>
 
+# v 0.1.9
+
+**More Charms get dice roll triggers.**
+
+- **Gambit Charms are automated.** A bonus to "the Initiative roll of a gambit" is now added to the gambit's roll, limited to the gambits the Charm names. Finger-Stealing Feint, for example, adds (Essence) dice on distract and disarm gambits.
+- **Damage from rolled 10s.** "Each 10 on the Initiative roll also inflicts one level of damage, maximum (Essence)" now deals those levels after the roll, counting the 10s and applying the maximum.
+- **Halved values and Anima are understood.** Amounts like (Wits/2, rounded up), (Anima) or (Anima + 1) used to be skipped; they now become working formulas. This is most of the new automation in Alchemicals.
+- **Bonuses to the damage roll go to the damage roll.** "Adds one die to the damage roll" and "adds an automatic success on the damage roll" used to be added to the attack roll.
+- **Join Battle bonuses** only apply on Join Battle rolls.
+- **Named owners are read correctly.** "(Alchemical's Intelligence)" or "(stylist's Essence)" uses the character's own value; "(target's Essence)" uses the target's.
+- In the five test books, Charms with triggers went from 201 to 224 of 558.
+- Re-import a book with **Overwrite** ticked to update Charms you already have.
+
 # v 0.1.8
 
 **Sorcery and Necromancy spells are now imported.**
