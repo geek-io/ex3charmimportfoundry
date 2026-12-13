@@ -6,7 +6,7 @@
  * Pure module: callers pass any Foundry-derived lookups in `options`.
  */
 import { buildTriggers } from "./automation.mjs";
-import { pickIcon } from "./icons.mjs";
+import { pickIcon, pickSpellIcon } from "./icons.mjs";
 
 export const MODULE_ID = "ex3-charm-importer";
 
@@ -97,9 +97,11 @@ function runsHTML(runs) {
 
 // Tags that always start their own chunk with the tag name in bold (Nexus Flamehart's guide).
 const TAGS = ["Teamwork", "Reset", "Special", "Metropolis", "Totemic", "Protean", "Archetype", "Repurchase",
-  "Mastery", "Terrestrial", "Enlightenment", "Ascendancy", "Dissonance", "Resonance", "Stunt", "Note", "Notes"];
-const TAG_RE = new RegExp(`^\\s*(${TAGS.join("|")})\\s*:`, "i");
-const TAG_INLINE_RE = new RegExp(`(?<=[.!?”"’)]\\s)(?=(?:${TAGS.join("|")})\\s*:)`, "g");
+  "Mastery", "Terrestrial", "Enlightenment", "Ascendancy", "Dissonance", "Resonance", "Stunt", "Note", "Notes",
+  // Spells: "Control: …" and "Distortion (10): …".
+  "Control", "Distortion"];
+const TAG_RE = new RegExp(`^\\s*(${TAGS.join("|")})(\\s*\\([^)]{1,24}\\))?\\s*:`, "i");
+const TAG_INLINE_RE = new RegExp(`(?<=[.!?”"’)]\\s)(?=(?:${TAGS.join("|")})(?:\\s*\\([^)]{1,24}\\))?\\s*:)`, "g");
 // Sentences that start a new mechanic get their own line (single break) inside a chunk.
 const MECHANIC_RE = /(?<=[.!?”"’)]\s)(?=(?:A |An |On a |Against a |If (?:she|he|they|the [A-Za-z-]+) (?:makes|uses) a )?(?:withering|decisive|Withering|Decisive)\b|(?:Alternatively|Additionally|Otherwise|In addition|Instead|This Charm can also|She can also|He can also|They can also)\b|(?:With an? (?:Essence|[A-Z][a-z]+(?: Arts)?) \d(?:\+)? repurchase)|(?:At Essence \d\+?)\b)/g;
 
@@ -146,7 +148,7 @@ function boldTag(runs) {
   if (!m) return runs;
   const len = m[0].length;
   const [, ...rest] = splitRuns(runs, [len]);
-  return [{ text: m[1], style: "bold" }, { text: ": ", style: "normal" }, ...rest.flat()];
+  return [{ text: m[1], style: "bold" }, { text: `${m[2] ? " " + m[2].trim() : ""}: `, style: "normal" }, ...rest.flat()];
 }
 
 const SENTENCE_RE = /(?<=[a-z0-9)\]][.!?][”"’)]?)\s+(?=[A-Z(“"])/g;
@@ -207,6 +209,13 @@ export function descriptionHTML(charm) {
       continue;
     }
     flushList();
+    // Boxed text (a summoned creature's stat block): one line per entry, kept together as one chunk.
+    if (p.box) {
+      const html = `<p>${runsHTML(runs)}</p>`;
+      if (chunks.at(-1)?.box) chunks.at(-1).push(html);
+      else chunks.push(Object.assign([html], { box: true }));
+      continue;
+    }
     if (p.heading) {
       const html = `<p><strong>${escapeHTML(runs.map(r => r.text).join(""))}</strong></p>`;
       const keysHead = /^(keys?|submodules?|upgrades?)$/i.test(runs.map(r => r.text).join("").trim());
@@ -237,7 +246,7 @@ export function descriptionHTML(charm) {
 
 /** A 1–2 sentence summary for the "Other" tab: the first rules sentences, not the flavor text. */
 export function charmSummary(charm) {
-  const para = (charm.paragraphs ?? []).find(p => !p.italic && !p.heading);
+  const para = (charm.paragraphs ?? []).find(p => !p.italic && !p.heading && !p.box);
   if (!para) return "";
   const text = para.runs.map(r => r.text).join("").replace(/\s+/g, " ").trim();
   const sentences = text.match(/[^.!?]+[.!?]+["”’)]*/g) ?? [text];
@@ -292,6 +301,7 @@ export function detectDocumentType(text, typeLabels, fallback = "other") {
  * @param {object} options { book, charmType, automate, typeLabels }
  */
 export function buildCharmData(charm, { book = "", charmType = "auto", automate = true, typeLabels = {}, defaultType = "other" } = {}) {
+  if (charm.kind === "spell") return buildSpellData(charm, { book });
   const mins = parseMins(charm.mins);
   const cost = parseCost(charm.cost);
   const type = charmType === "auto" ? detectCharmType([charm.section, charm.category], typeLabels, defaultType) : charmType;
@@ -303,7 +313,9 @@ export function buildCharmData(charm, { book = "", charmType = "auto", automate 
   if (charmtypeIsMA) ability = "martialarts";
 
   // Folder/listing category: the book's section heading, else the ability.
-  let category = (charm.category || mins.abilityName || charm.section || "General").replace(/^Evocations of (the )?/i, "").trim() || "General";
+  // A style whose heading is the section itself (no sub-heading) is still listed under the style.
+  const styleSection = charmtypeIsMA && /\bstyle$/i.test(charm.section ?? "") ? charm.section : "";
+  let category = (charm.category || styleSection || mins.abilityName || charm.section || "General").replace(/^Evocations of (the )?/i, "").trim() || "General";
   // Middle folder: the Ability/Attribute for Ability-based Charms (Appearance > Influence,
   // Martial Arts > Snake Style).
   let group = "";
@@ -370,6 +382,79 @@ export function buildCharmData(charm, { book = "", charmType = "auto", automate 
         group,
         pdfPage: charm.page ?? null,
         automation: summary,
+        importer: "pdf"
+      }
+    }
+  };
+}
+
+const CIRCLES = {
+  terrestrial: { label: "Terrestrial Circle", school: "Sorcery" },
+  celestial: { label: "Celestial Circle", school: "Sorcery" },
+  solar: { label: "Solar Circle", school: "Sorcery" },
+  ivory: { label: "Ivory Circle", school: "Necromancy" },
+  shadow: { label: "Shadow Circle", school: "Necromancy" },
+  void: { label: "Void Circle", school: "Necromancy" }
+};
+
+/** The spell's circle from its "… Circle Spells" heading; else the cheapest circle of its school (sm = sorcery, nm = necromancy). */
+export function detectCircle(charm) {
+  const necro = /\d\s*nm\b/i.test(charm.cost ?? "");
+  for (const text of [charm.category, charm.section]) {
+    const m = String(text ?? "").match(/\b(Terrestrial|Celestial|Solar|Ivory|Shadow|Void)\s+Circle\b/i);
+    if (m) return m[1].toLowerCase();
+  }
+  if (/necroman/i.test(`${charm.category} ${charm.section}`)) return "ivory";
+  return necro ? "ivory" : "terrestrial";
+}
+
+/** "15sm, 1wp" / "Ritual, 2wp" / "10nm, 1wp, 1lhl" -> { cost, willpower, simple } (simple = nothing left over). */
+export function parseSpellCost(text) {
+  const raw = String(text ?? "").trim();
+  const motes = raw.match(/(\d+)\s*[sn]m\b/i);
+  const wp = raw.match(/(\d+)\s*wp\b/i);
+  const rest = raw.replace(/\d+\s*[sn]m\b/i, "").replace(/\d+\s*wp\b/i, "").replace(/[,;\s]/g, "");
+  return { cost: motes ? parseInt(motes[1]) : 0, willpower: wp ? parseInt(wp[1]) : 0, simple: rest === "" && !!motes };
+}
+
+/**
+ * Sorcery / Necromancy spells -> the system's "spell" Item (circle, sorcerous/necromantic motes, Willpower,
+ * keywords, duration). Spells are cast with Shape Sorcery, so they get no dice roll triggers.
+ */
+export function buildSpellData(charm, { book = "" } = {}) {
+  const circle = detectCircle(charm);
+  const { label, school } = CIRCLES[circle];
+  const cost = parseSpellCost(charm.cost);
+  const duration = charm.duration || "Instant";
+  let description = descriptionHTML(charm);
+  // The sheet only has boxes for motes and Willpower; rituals, health costs and "or" costs stay readable in the text.
+  if (!cost.simple && charm.cost) description = `<p><strong>Cost</strong>: ${escapeHTML(charm.cost)}</p>\n<p></p>\n${description}`;
+  const d = duration.toLowerCase();
+  const system = {
+    description,
+    summary: charmSummary(charm),
+    pagenum: charm.pageLabel ? String(charm.pageLabel) : "",
+    circle,
+    keywords: charm.keywords && !/^none$/i.test(charm.keywords) ? charm.keywords : "",
+    cost: cost.cost,
+    willpower: cost.willpower,
+    duration,
+    activatable: d !== "instant" && d !== "permanent",
+    endtrigger: d === "one scene" ? "endscene" : "none"
+  };
+  return {
+    name: charm.name,
+    type: "spell",
+    img: pickSpellIcon({ name: charm.name, circle }),
+    system,
+    flags: {
+      [MODULE_ID]: {
+        book,
+        section: charm.section ?? "",
+        category: label,
+        group: school,
+        pdfPage: charm.page ?? null,
+        automation: [],
         importer: "pdf"
       }
     }

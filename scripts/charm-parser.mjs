@@ -76,6 +76,8 @@ export function parseCharms(layout, { sectionHint = "" } = {}) {
 
   // 1. Charm anchors: "Cost:" lines followed closely by a Type or Duration line.
   const starts = [];
+  const spellStarts = new Set();
+  const isSpellCost = text => /^Cost\s*:\s*(?:\d+\s*[sn]m\b|Ritual\b)/i.test(text);
   for (let i = 0; i < lines.length; i++) {
     if (!/^Cost\s*:/i.test(lines[i].text)) continue;
     const window = [];
@@ -85,8 +87,13 @@ export function parseCharms(layout, { sectionHint = "" } = {}) {
     }
     const ahead = window.join(" ");
     if (/\bType\s*:/i.test(ahead) && /\bDuration\s*:/i.test(ahead)) starts.push(i);
+    else if (isSpellCost(lines[i].text)) {
+      // Spells: "Cost: 15sm, 1wp" / "Cost: Ritual, 2wp", optional Keywords, then Duration. No Type or Mins.
+      const head = window.slice(0, 6).join(" ");
+      if (/\bDuration\s*:/i.test(head) && !/\b(Type|Mins|Minimums)\s*:/i.test(head)) { starts.push(i); spellStarts.add(i); }
+    }
   }
-  if (!starts.length) return { charms: [], warnings: ["No Charm stat blocks (Cost / Type / Duration lines) were found."] };
+  if (!starts.length) return { charms: [], warnings: ["No Charm or spell stat blocks (Cost / Type / Duration lines) were found."] };
 
   // Big books re-embed fonts per chapter, so font roles are worked out per Charm, not per book.
   const fontOf = (i, pred) => lines[i].runs.find(pred)?.font;
@@ -139,11 +146,14 @@ export function parseCharms(layout, { sectionHint = "" } = {}) {
     const counts = {};
     let flavor = null;
     let sawPrereq = false;
+    const spell = spellStarts.has(i);
     for (let j = i; j < end; j++) {
       const l = lines[j];
-      if (LABEL_RE.test(l.text)) { if (/^Prerequisite/i.test(l.text)) sawPrereq = true; continue; }
+      if (LABEL_RE.test(l.text)) { if (/^Prerequisite/i.test(l.text) || (spell && /^Duration/i.test(l.text))) sawPrereq = true; continue; }
       counts[l.font] = (counts[l.font] ?? 0) + l.text.length;
       if (sawPrereq && flavor === null && (l.gap === null || l.gap > lineGap * 1.4)) flavor = l.font;
+      // Indented boxes (summoned creatures' stat blocks) don't count toward a spell's body font.
+      if (spell && l.x > lines[i].x + 10) counts[l.font] -= l.text.length;
     }
     return { counts, flavor };
   });
@@ -170,6 +180,8 @@ export function parseCharms(layout, { sectionHint = "" } = {}) {
   const flavorFont = mostCommon(starts.map(i => rolesFor(i).flavor));
   const KEYS_RE = /^(Keys?|Submodules?|Upgrades?)$/i;
   const BULLET_RE = /^[•●▪]/;
+  // "Health Levels:", "Attack (Bite):" at the start of a stat-block line.
+  const BOX_LABEL_RE = /^[A-Z][A-Za-z /()'’-]{1,40}:\s*$/;
 
   // 2. Walk the document, tracking headings.
   const startSet = new Set(starts);
@@ -183,6 +195,8 @@ export function parseCharms(layout, { sectionHint = "" } = {}) {
   for (let idx = 0; idx < lines.length; idx++) {
     const line = lines[idx];
     if (isHeading(line) && !nameStarts.has(idx)) {
+      // Boxed design notes ("Charm Concept: Craven Intimacies") sit inside a style; they are not a category.
+      if (/^Charm Concepts?\s*:/i.test(line.text)) continue;
       const size = Math.round(line.size * 2) / 2;
       const continues = lastHeading && lastHeading.idx === idx - 1 && Math.abs(lastHeading.size - size) < 0.6;
       if (categorySize !== null && size > categorySize + 0.6) {
@@ -199,6 +213,7 @@ export function parseCharms(layout, { sectionHint = "" } = {}) {
     if (!startSet.has(idx)) continue;
 
     const i = idx;
+    const isSpell = spellStarts.has(i);
     const first = nameStart.get(i);
     const roles = rolesFor(i);
     const textFonts = roles.fonts;
@@ -208,8 +223,8 @@ export function parseCharms(layout, { sectionHint = "" } = {}) {
     const styleOf = font => font === roles.flavor ? "italic" : font === roles.body ? "normal" : "bold";
     let name = lines.slice(first, i).map(l => l.text).join(" ").replace(/\s+/g, " ").trim();
     if (!name) {
-      name = `Unnamed Charm (PDF page ${lines[i].page})`;
-      warnings.push(`A Charm on PDF page ${lines[i].page} has no readable name; it was named "${name}".`);
+      name = `Unnamed ${isSpell ? "Spell" : "Charm"} (PDF page ${lines[i].page})`;
+      warnings.push(`A ${isSpell ? "spell" : "Charm"} on PDF page ${lines[i].page} has no readable name; it was named "${name}".`);
     }
 
     // Header block.
@@ -253,9 +268,44 @@ export function parseCharms(layout, { sectionHint = "" } = {}) {
     let prev = null;
     let prevIdx = -1;
     let k = j;
+    // Spells keep their indented boxes (the stat block of a summoned creature, a table of options).
+    const bodyX = lines[i].x;
+    const boxLabelFonts = new Set();
+    if (isSpell) {
+      for (let b = j; b < lines.length && !nameStarts.has(b) && !startSet.has(b) && !isHeading(lines[b]); b++) {
+        const l = lines[b];
+        if (l.x > bodyX + 10 && !isText(l) && BOX_LABEL_RE.test(l.runs[0]?.text ?? "") && l.runs.length > 1) boxLabelFonts.add(l.runs[0].font);
+      }
+    }
     for (; k < lines.length; k++) {
       const l = lines[k];
       if (nameStarts.has(k) || startSet.has(k) || isHeading(l)) break;
+      if (isSpell && l.x > bodyX + 10 && !l.runs.some(r => r.text.trim() && r.font === roles.body) && !(l.runs.every(r => !r.text.trim() || r.font === roles.flavor))) {
+        const soloTitle = l.text.length < 45 && !/[.:,;]$/.test(l.text) && !/\d/.test(l.text) && /^[A-Z]/.test(l.text);
+        let newBox = !para || !para.box;
+        if (!newBox && prev) {
+          const sameFlow = prev.page === l.page && prev.col === l.col && l.gap !== null;
+          newBox = sameFlow ? (l.gap > lineGap * 1.22 || l.gap < 0) : TERMINAL_RE.test(prev.text);
+          if (soloTitle || para.title) newBox = true;
+        }
+        if (newBox) { para = { runs: [], italic: false, box: true, title: soloTitle }; paragraphs.push(para); }
+        const runs = l.runs.map((r, n) => ({ text: r.text, style: soloTitle || boxLabelFonts.has(r.font) || (n === 0 && BOX_LABEL_RE.test(r.text)) ? "bold" : "normal" }));
+        if (para.runs.length) {
+          const last = para.runs[para.runs.length - 1];
+          last.text = last.text.replace(/\s+$/, "");
+          runs[0].text = runs[0].text.replace(/^\s+/, "");
+          if (isSplitWord(last.text, runs[0].text)) last.text = last.text.slice(0, -1);
+          else if (!/[-–—/]$/.test(last.text)) last.text += " ";
+        }
+        for (const r of runs) {
+          const last = para.runs[para.runs.length - 1];
+          if (last && last.style === r.style) last.text += r.text;
+          else para.runs.push({ ...r });
+        }
+        prev = l;
+        prevIdx = k;
+        continue;
+      }
       // "Keys" / "Submodules": the Charm's upgrades follow, one per paragraph.
       if (KEYS_RE.test(l.text.trim())) {
         inKeys = true;
@@ -295,6 +345,7 @@ export function parseCharms(layout, { sectionHint = "" } = {}) {
         if (BULLET_RE.test(l.text)) newPara = true;
         if (firstStyle !== "normal" && style !== "italic" && TERMINAL_RE.test(prev.text)) newPara = true;
         if (keyHeader) newPara = true;
+        if (para.box) newPara = true;
       }
       if (newPara) {
         para = { runs: [], italic: style === "italic" };
@@ -330,8 +381,9 @@ export function parseCharms(layout, { sectionHint = "" } = {}) {
     }
     const finalParas = paragraphs.filter(p => p.text.trim());
 
-    if (!fields.type || !fields.duration) warnings.push(`${name || "(unnamed)"}: incomplete stat block.`);
+    if ((!fields.type && !isSpell) || !fields.duration) warnings.push(`${name || "(unnamed)"}: incomplete stat block.`);
     charms.push({
+      kind: isSpell ? "spell" : "charm",
       name: repairLostLigatures(name),
       page: lines[i].page,
       pageLabel: pageLabels[lines[i].page] ?? String(lines[i].page),
@@ -343,7 +395,7 @@ export function parseCharms(layout, { sectionHint = "" } = {}) {
       keywords: fields.keywords ?? "",
       duration: fields.duration ?? "",
       prerequisites: fields.prerequisites ?? "",
-      paragraphs: finalParas.map(p => ({ italic: p.italic, heading: !!p.heading, key: p.key ?? null, runs: p.runs })),
+      paragraphs: finalParas.map(p => ({ italic: p.italic, heading: !!p.heading, key: p.key ?? null, box: !!p.box, runs: p.runs })),
       keys,
       text: finalParas.map(p => p.text).join("\n\n")
     });

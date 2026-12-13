@@ -96,7 +96,22 @@ const TYPE = {
   martialarts: "skills/melee/hand-grip-staff-blue.webp"
 };
 
-export const ALL_ICON_PATHS = [...new Set([...NAME_WORDS.map(([, p]) => p), ...Object.values(CATEGORY), ...Object.values(ABILITY), ...Object.values(TYPE)])].map(p => I + p);
+const CIRCLE = {
+  terrestrial: "magic/symbols/runes-star-blue.webp",
+  celestial: "magic/symbols/rune-sigil-white-pink.webp",
+  solar: "magic/symbols/runes-carved-stone-yellow.webp",
+  ivory: "magic/death/skeleton-worn-skull-tan.webp",
+  shadow: "magic/death/skull-energy-light-purple.webp",
+  void: "magic/death/projectile-skull-fire-purple.webp"
+};
+
+export const ALL_ICON_PATHS = [...new Set([...NAME_WORDS.map(([, p]) => p), ...Object.values(CATEGORY), ...Object.values(ABILITY), ...Object.values(TYPE), ...Object.values(CIRCLE)])].map(p => I + p);
+
+/** Spells: a word in the name first, else the icon of the spell's circle. */
+export function pickSpellIcon({ name = "", circle = "terrestrial" } = {}) {
+  for (const [re, path] of NAME_WORDS) if (re.test(name)) return I + path;
+  return I + (CIRCLE[circle] ?? CIRCLE.terrestrial);
+}
 
 /** @returns {string} a Foundry core icon path */
 export function pickIcon({ name = "", category = "", ability = "", charmtype = "" } = {}) {

@@ -3,6 +3,7 @@
  *   Book > Category (e.g. "Defensive", "Archery") > Charms (alphabetical)
  * or, when one import holds Charms for several Exalt types,
  *   Book > Exalt type > Category > Charms.
+ * Spells always go to Book > Sorcery | Necromancy > Circle > Spells.
  */
 import { MODULE_ID } from "./charm-builder.mjs";
 
@@ -113,7 +114,10 @@ export function resolvePrerequisites(text, candidates) {
 export async function importCharms(itemsData, { pack, book, overwrite = true, onProgress = () => {} } = {}) {
   const cache = new Map();
   const bookFolder = await ensureFolder(pack, book || "Unknown Book", null, cache);
-  const types = new Set(itemsData.map(d => d.system.charmtype));
+  const isSpell = d => d.type === "spell";
+  // Each spell school counts as a type next to the Exalt types, so a mixed book is split up.
+  const typeKey = d => isSpell(d) ? d.flags[MODULE_ID].group : d.system.charmtype;
+  const types = new Set(itemsData.map(typeKey));
   const multiType = types.size > 1;
   const typeLabels = CONFIG.exaltedthird?.exaltCharmTypes ?? {};
 
@@ -125,8 +129,8 @@ export async function importCharms(itemsData, { pack, book, overwrite = true, on
   for (const data of itemsData) {
     // Book > [Exalt type, when the import mixes types] > [Ability / "Evocations"] > Category (max 4 levels).
     let parent = bookFolder.id;
-    const typeLabel = game.i18n.localize(typeLabels[data.system.charmtype] ?? data.system.charmtype);
-    if (multiType) parent = (await ensureFolder(pack, typeLabel, parent, cache)).id;
+    const typeLabel = isSpell(data) ? data.flags[MODULE_ID].group : game.i18n.localize(typeLabels[data.system.charmtype] ?? data.system.charmtype);
+    if (multiType || isSpell(data)) parent = (await ensureFolder(pack, typeLabel, parent, cache)).id;
     const group = data.flags[MODULE_ID].group;
     if (group && group !== typeLabel) parent = (await ensureFolder(pack, group, parent, cache)).id;
     const category = data.flags[MODULE_ID].category || "General";
@@ -134,7 +138,7 @@ export async function importCharms(itemsData, { pack, book, overwrite = true, on
     data.folder = folder.id;
     data.flags[MODULE_ID].book = book;
 
-    const existing = index.find(e => e.type === "charm" && normName(e.name) === normName(data.name)
+    const existing = index.find(e => e.type === data.type && normName(e.name) === normName(data.name)
       && (e.flags?.[MODULE_ID]?.book === book));
     if (existing) {
       if (!overwrite) { skipped++; continue; }
@@ -145,7 +149,7 @@ export async function importCharms(itemsData, { pack, book, overwrite = true, on
     }
   }
 
-  onProgress(`Creating ${toCreate.length} and updating ${toUpdate.length} Charms…`);
+  onProgress(`Creating ${toCreate.length} and updating ${toUpdate.length} Charms and spells…`);
   const ItemCls = Item.implementation;
   const created = toCreate.length ? await ItemCls.createDocuments(toCreate, { pack: pack.collection }) : [];
   // recursive:false replaces each document's system data wholesale, so triggers from an earlier import do not linger.
@@ -155,16 +159,18 @@ export async function importCharms(itemsData, { pack, book, overwrite = true, on
   // Link prerequisites into the Prerequisite Charms box. Charms from this book win; Charms of the same
   // type imported from other books fill the gaps (e.g. a supplement building on a core-book Charm).
   onProgress("Linking prerequisite Charms…");
-  const all = await pack.getDocuments({ type: "charm" });
+  const all = [...await pack.getDocuments({ type: "charm" }), ...await pack.getDocuments({ type: "spell" })];
+  // Spells link to other spells (sorcery and necromancy alike); Charms to Charms of their own type.
+  const linkType = i => i.type === "spell" ? "spell" : i.system.charmtype;
   const byName = new Map();
   for (const i of [...all].sort((a, b) => (a.getFlag(MODULE_ID, "book") === book) - (b.getFlag(MODULE_ID, "book") === book))) {
-    byName.set(`${i.system.charmtype}|${i.name.toLowerCase()}`, { id: i.id, name: i.name, pack: pack.collection, charmtype: i.system.charmtype });
+    byName.set(`${linkType(i)}|${i.name.toLowerCase()}`, { id: i.id, name: i.name, pack: pack.collection, charmtype: linkType(i) });
   }
   const candidates = [...byName.values()];
   const linkUpdates = [];
   for (const doc of [...created, ...updated].filter(Boolean)) {
     const update = { _id: doc.id };
-    const sameType = candidates.filter(c => c.id !== doc.id && c.charmtype === doc.system.charmtype);
+    const sameType = candidates.filter(c => c.id !== doc.id && c.charmtype === linkType(doc));
     const text = doc.system.prerequisites;
     if (text) {
       const { links, remaining } = resolvePrerequisites(text, sameType);

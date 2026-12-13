@@ -9,6 +9,20 @@ A Foundry VTT v14 module for the *Exalted Third Edition* system (Aliharu's [Foun
 All my work is always free, but a little bit of help is always appreciated!  
 <a href="https://patreon.com/geekioshow"><img src="assets/Patreon-Logo.png" alt="All my work is always free, but a little bit of help is always appreciated" width="240"></a>
 
+# v 0.1.8
+
+**Sorcery and Necromancy spells are now imported.**
+
+- **Spells are recognised.** The importer now reads spell blocks (name, Cost in sorcerous or necromantic motes or "Ritual", optional Keywords, Duration) and imports them as the system's Spell items, next to the Charms from the same PDF.
+- **Circle, cost and Willpower filled in.** The circle comes from the "Terrestrial / Celestial / Solar Circle Spells" and "Ivory / Shadow / Void Circle Spells" headings. Mote cost, Willpower, keywords, duration, page number and summary are filled in.
+- **Unusual costs stay visible.** Ritual spells, health-level costs and "either/or" costs (for example "15nm, 1wp or Ritual, 1wp") get a **Cost** line at the top of the description, because the sheet only has boxes for motes and Willpower.
+- **Their own folders.** Spells go to **Book > Sorcery > Terrestrial Circle** (or **Necromancy > Ivory Circle**, and so on), in alphabetical order.
+- **Same formatting as Charms.** Flavor text in italics, chunks separated by a blank line, and **Control**, **Distortion (10)** and **Reset** on their own lines with the tag name in bold. Spell names mentioned in another spell's text become links.
+- **Summoned creatures keep their stat block.** Boxed text inside a spell, such as the Shadow Spy or the Unliving Tar, is kept at the end of the description, one entry per line with the labels in bold.
+- **Each spell gets a picture** by its name or its circle.
+- Fixed: a "Charm Concept" box inside a Martial Arts style is no longer taken for the style's name.
+- Spells don't get dice roll triggers. Sorcerous Initiations and shaping rituals are not imported yet.
+
 # v 0.1.7
 
 **Charm descriptions now match the example layout in the formatting guide.**
