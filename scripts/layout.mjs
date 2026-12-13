@@ -11,15 +11,15 @@
  * Pure module: no Foundry or DOM APIs, so it can be tested under Node.
  */
 
-const LIGATURES = { "\uFB00": "ff", "\uFB01": "fi", "\uFB02": "fl", "\uFB03": "ffi", "\uFB04": "ffl", "\uFB05": "st", "\uFB06": "st" };
+const LIGATURES = { "ﬀ": "ff", "ﬁ": "fi", "ﬂ": "fl", "ﬃ": "ffi", "ﬄ": "ffl", "ﬅ": "st", "ﬆ": "st" };
 
 /** Normalizes PDF text: ligatures, control characters, odd spaces. */
 export function cleanText(str) {
   return String(str ?? "")
-    .replace(/[\uFB00-\uFB06]/g, ch => LIGATURES[ch] ?? ch)
+    .replace(/[ﬀ-ﬆ]/g, ch => LIGATURES[ch] ?? ch)
     .replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F]/g, " ")
-    .replace(/\u00AD/g, "")
-    .replace(/[\u00A0\u2000-\u200A\u202F\u205F]/g, " ");
+    .replace(/­/g, "")
+    .replace(/[  -   ]/g, " ");
 }
 
 /**
